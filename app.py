@@ -1,4 +1,5 @@
 import datetime
+import random
 from zoneinfo import ZoneInfo
 
 import gspread
@@ -24,9 +25,63 @@ st.markdown(
 
 TASK_POINT = 10   # 숙제 체크 1개당 점수
 BOOK_POINT = 50   # 독서인증 1권당 점수
-DAYS = ["월", "화", "수", "목", "금", "주간"]   # ← 여기에 추가
+DAYS = ["월", "화", "수", "목", "금", "주간"]
 SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
 ss = st.session_state
+
+GACHA_PRICE = 500
+
+SUPERCAR_POOL = [
+    {
+        "name": "현대 아반떼 N",
+        "grade": "일반",
+        "speed": "250 km/h",
+        "weight": 45,
+        "width": 200,
+    },
+    {
+        "name": "미니 쿠퍼 JCW",
+        "grade": "일반",
+        "speed": "233 km/h",
+        "weight": 15,
+        "width": 200,
+    },
+    {
+        "name": "포르쉐 911 GT3",
+        "grade": "레어",
+        "speed": "318 km/h",
+        "weight": 18,
+        "width": 270,
+    },
+    {
+        "name": "BMW M4 컴페티션",
+        "grade": "레어",
+        "speed": "290 km/h",
+        "weight": 12,
+        "width": 270,
+    },
+    {
+        "name": "맥라렌 P1",
+        "grade": "전설",
+        "speed": "350 km/h",
+        "weight": 6,
+        "width": 360,
+    },
+    {
+        "name": "부가티 볼리드",
+        "grade": "전설",
+        "speed": "500 km/h",
+        "weight": 4,
+        "width": 380,
+    },
+    {
+        "name": "코닉세그 제스코",
+        "grade": "전설",
+        "speed": "480 km/h+",
+        "weight": 4,
+        "width": 380,
+    },
+]
 
 
 # ---------- 구글 시트 연결 ----------
@@ -68,7 +123,6 @@ def load_all():
     books = sh.worksheet("독서인증").get_all_records()
     summary = sh.worksheet("포인트요약").get_all_records()
 
-    
     ss.subjects = [
         {
             "id": r["과목ID"],
@@ -98,7 +152,7 @@ def load_all():
 
     ss.base_points = int(float(summary[0]["지난주까지누적"]))
 
-    # 🆕 상점 상품 불러오기
+    # 상점 상품 불러오기
     shop_rows = sh.worksheet("상점").get_all_records()
     ss.shop_items = [
         {"name": str(r["상품명"]).strip(), "price": int(float(r["가격"]))}
@@ -106,7 +160,7 @@ def load_all():
         if str(r.get("상품명", "")).strip() and to_bool(r.get("사용여부", True))
     ]
 
-    # 🆕 최근 구매기록 불러오기 (최신 10개)
+    # 최근 구매기록 불러오기 (최신 10개)
     buy_rows = sh.worksheet("구매기록").get_all_records()
     history = [
         {"date": str(r.get("날짜", "")), "name": r["상품명"], "price": r["가격"]}
@@ -114,6 +168,20 @@ def load_all():
         if str(r.get("상품명", "")).strip()
     ]
     ss.purchases = history[::-1][:10]
+
+    # 내 차고 불러오기
+    garage_rows = sh.worksheet("내 차고").get_all_records()
+    ss.garage = [
+        {
+            "date": str(r.get("날짜", "")),
+            "name": str(r.get("차량명", "")).strip(),
+            "grade": str(r.get("등급", "")).strip(),
+            "speed": str(r.get("최고속도", "")).strip(),
+            "price": to_int(r.get("뽑기비용"), GACHA_PRICE),
+        }
+        for r in garage_rows
+        if str(r.get("차량명", "")).strip()
+    ]
 
 
 try:
@@ -135,6 +203,7 @@ def count_tasks():
         if s["days"][k - 1] and ss.get(f"chk_{s['id']}_{k}", False)
     )
 
+
 def task_points():
     return sum(
         s["point"]
@@ -142,7 +211,8 @@ def task_points():
         for k in range(1, 7)
         if s["days"][k - 1] and ss.get(f"chk_{s['id']}_{k}", False)
     )
-    
+
+
 def count_new_books():
     return sum(
         1
@@ -174,7 +244,7 @@ def on_book_change(i):
 def weekly_settle():
     add = task_points() + count_new_books() * BOOK_POINT
     new_base = ss.base_points + add
-    
+
     items = [("'포인트요약'!C2", [[new_base]])]
     for sid, row in ss.daily_rows.items():
         items.append((f"'일일숙제1'!C{row}:H{row}", [[False] * 6]))
@@ -190,10 +260,8 @@ def weekly_settle():
     ss.show_reset_msg = add
 
 
-# 🆕 상점에서 교환하기
 def buy_item(name, price):
     sh = get_spreadsheet()
-    # 시트에 적힌 최신 누적 포인트를 먼저 읽어서 계산 (점수 꼬임 방지)
     base_now = int(float(sh.worksheet("포인트요약").acell("C2").value))
     weekly = task_points() + count_new_books() * BOOK_POINT
     if base_now + weekly < price:
@@ -210,6 +278,42 @@ def buy_item(name, price):
     ss.purchases.insert(0, {"date": today, "name": name, "price": price})
     ss.purchases = ss.purchases[:10]
     ss.shop_msg = ("success", f"🎉 '{name}' 교환 완료! -{price}P")
+
+
+def pull_supercar():
+    sh = get_spreadsheet()
+    base_now = int(float(sh.worksheet("포인트요약").acell("C2").value))
+    weekly = task_points() + count_new_books() * BOOK_POINT
+    if base_now + weekly < GACHA_PRICE:
+        ss.garage_msg = ("error", f"포인트가 부족해요! ({GACHA_PRICE}P 필요) 😿")
+        return
+
+    car = random.choices(
+        SUPERCAR_POOL, weights=[c["weight"] for c in SUPERCAR_POOL], k=1
+    )[0]
+    new_base = base_now - GACHA_PRICE
+    today = datetime.datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d")
+
+    sh.worksheet("포인트요약").update_acell("C2", new_base)
+    sh.worksheet("내 차고").append_row(
+        [today, car["name"], car["grade"], car["speed"], GACHA_PRICE],
+        value_input_option="USER_ENTERED",
+    )
+
+    ss.base_points = new_base
+    car_entry = {
+        "date": today,
+        "name": car["name"],
+        "grade": car["grade"],
+        "speed": car["speed"],
+        "price": GACHA_PRICE,
+    }
+    ss.garage.append(car_entry)
+    ss.last_pulled_car = car
+    ss.garage_msg = (
+        "success",
+        f"🏎️ '{car['name']}' ({car['grade']} / {car['speed']}) 획득! -{GACHA_PRICE}P",
+    )
 
 
 def refresh():
@@ -231,11 +335,13 @@ with c2:
 
 st.divider()
 
-tab1, tab2, tab3 = st.tabs(["🐱 이번 주 할일", "📚 독서인증", "🛍️ 포인트 상점"])  # 🆕 탭 3개
+tab1, tab2, tab3, tab4 = st.tabs(
+    ["🐱 이번 주 할일", "📚 독서인증", "🛍️ 포인트 상점", "🏎️ 슈퍼카 차고"]
+)
 
 with tab1:
     wd = datetime.datetime.now(ZoneInfo("Asia/Seoul")).weekday()  # 월=0 ... 일=6
-    today_idx = wd if wd < 5 else -1   # 주말엔 ⭐ 없음
+    today_idx = wd if wd < 5 else -1
     day_tabs = st.tabs(
         [f"{d} ⭐" if i == today_idx else d for i, d in enumerate(DAYS)]
     )
@@ -257,9 +363,13 @@ with tab1:
                     args=(s["id"], k),
                 )
             if done == len(todays):
-                msg = "🎉 이번 주 숙제 끝! 냥이가 칭찬해요 🐱" if is_week else "🎉 오늘 일과 끝! 냥이가 칭찬해요 🐱"
+                msg = (
+                    "🎉 이번 주 숙제 끝! 냥이가 칭찬해요 🐱"
+                    if is_week
+                    else "🎉 오늘 일과 끝! 냥이가 칭찬해요 🐱"
+                )
                 st.success(msg)
-                
+
 with tab2:
     st.write("책을 다 읽으면 체크해 주세요! 📖 +50P ")
     for i, b in enumerate(ss.books):
@@ -274,7 +384,6 @@ with tab2:
             args=(i,),
         )
 
-# 🆕 상점 탭
 with tab3:
     st.write(f"🐟 지금 쓸 수 있는 포인트: **{total} P**")
 
@@ -299,20 +408,38 @@ with tab3:
             disabled=total < item["price"],
         )
 
+with tab4:
+    st.subheader("🎁 슈퍼카 미스터리 컨테이너")
+    st.write(f"🐟 보유 포인트: **{total} P** (1회 뽑기: **{GACHA_PRICE} P**)")
+
+    if "garage_msg" in ss:
+        kind, text = ss.pop("garage_msg")
+        if kind == "success":
+            st.success(text)
+        else:
+            st.error(text)
+
+    st.button(
+        f"🏎️ 슈퍼카 뽑기 ({GACHA_PRICE} P)",
+        key="pull_car_btn",
+        on_click=pull_supercar,
+        disabled=total < GACHA_PRICE,
+    )
+
+    if "last_pulled_car" in ss and ss.last_pulled_car:
+        car = ss.last_pulled_car
+        badge = "👑 전설" if car["grade"] == "전설" else ("✨ 레어" if car["grade"] == "레어" else "🚗 일반")
+        st.markdown(f"### {badge} — {car['name']}")
+        st.caption(f"최고속도: **{car['speed']}**")
+        if car["grade"] == "전설":
+            st.balloons()
+
     st.divider()
-    st.markdown("**🧾 최근 교환 기록**")
-    if not ss.purchases:
-        st.caption("아직 교환한 게 없어요.")
-    for p in ss.purchases:
-        st.write(f"{p['date']}  ·  {p['name']}  (-{p['price']}P)")
-
-st.divider()
-
-b1, b2 = st.columns(2)
-with b1:
-    st.button("🔄 시트 다시 불러오기", on_click=refresh)
-with b2:
-    st.button("🎁 이번 주 정산하고 초기화", on_click=weekly_settle)
-
-if "show_reset_msg" in ss:
-    st.success(f"🎉 이번 주 {ss.pop('show_reset_msg')}P를 누적에 저장하고 체크를 초기화했어요!")
+    st.subheader(f"🏠 내 차고 ({len(ss.garage)}대 보유)")
+    if not ss.garage:
+        st.info("아직 차고에 차가 없어요. 컨테이너를 열어서 첫 슈퍼카를 뽑아보세요!")
+    else:
+        for idx, c in enumerate(reversed(ss.garage), start=1):
+            st.markdown(
+                f"**{idx}. {c['name']}** · `{c['grade']}` · ⚡ {c['speed']} · *({c['date']})*"
+            )
