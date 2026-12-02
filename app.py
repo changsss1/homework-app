@@ -30,7 +30,7 @@ SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
 ss = st.session_state
 
 GACHA_PRICE = 500
-
+SHOW_GARAGE = False  # True로 바꾸면 '🏬 차고' 탭이 다시 보입니다
 SUPERCAR_POOL = [
     {
         "name": "현대 아반떼 N",
@@ -335,9 +335,27 @@ with c2:
 
 st.divider()
 
-tab1, tab2, tab3, tab4 = st.tabs(
-    ["🐱 오늘의 낚시터", "📚 독서인증", "🛍️ 상점", "🏬 차고"]
-)
+tab_titles = ["🐱 오늘의 낚시터", "📚 독서인증", "🛍️ 상점"]
+if SHOW_GARAGE:
+    tab_titles.append("🏬 차고")
+tabs = st.tabs(tab_titles)
+
+with tabs[0]:
+    # 기존 tab1 내용 그대로
+    ...
+
+with tabs[1]:
+    # 기존 tab2 내용 그대로
+    ...
+
+with tabs[2]:
+    # 기존 tab3 내용 그대로
+    ...
+
+if SHOW_GARAGE and len(tabs) > 3:
+    with tabs[3]:
+        # 기존 tab4 내용 그대로
+        ...
 
 with tab1:
     wd = datetime.datetime.now(ZoneInfo("Asia/Seoul")).weekday()  # 월=0 ... 일=6
