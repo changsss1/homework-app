@@ -1,4 +1,5 @@
 import datetime
+import os
 import random
 from zoneinfo import ZoneInfo
 
@@ -31,6 +32,7 @@ ss = st.session_state
 
 GACHA_PRICE = 500
 SHOW_GARAGE = False  # True로 바꾸면 '🏬 차고' 탭이 다시 보입니다
+
 SUPERCAR_POOL = [
     {
         "name": "현대 아반떼 N",
@@ -38,6 +40,8 @@ SUPERCAR_POOL = [
         "speed": "250 km/h",
         "weight": 45,
         "width": 200,
+        "emoji": "🚗",
+        "image": "assets/cars/avante_n.jpg",
     },
     {
         "name": "미니 쿠퍼 JCW",
@@ -45,6 +49,8 @@ SUPERCAR_POOL = [
         "speed": "233 km/h",
         "weight": 15,
         "width": 200,
+        "emoji": "🚕",
+        "image": "assets/cars/mini_jcw.jpg",
     },
     {
         "name": "포르쉐 911 GT3",
@@ -52,6 +58,8 @@ SUPERCAR_POOL = [
         "speed": "318 km/h",
         "weight": 18,
         "width": 270,
+        "emoji": "🏁",
+        "image": "assets/cars/porsche_911_gt3.jpg",
     },
     {
         "name": "BMW M4 컴페티션",
@@ -59,6 +67,8 @@ SUPERCAR_POOL = [
         "speed": "290 km/h",
         "weight": 12,
         "width": 270,
+        "emoji": "🔥",
+        "image": "assets/cars/bmw_m4.jpg",
     },
     {
         "name": "맥라렌 P1",
@@ -66,6 +76,8 @@ SUPERCAR_POOL = [
         "speed": "350 km/h",
         "weight": 6,
         "width": 360,
+        "emoji": "⚡",
+        "image": "assets/cars/mclaren_p1.jpg",
     },
     {
         "name": "부가티 볼리드",
@@ -73,6 +85,8 @@ SUPERCAR_POOL = [
         "speed": "500 km/h",
         "weight": 4,
         "width": 380,
+        "emoji": "👑",
+        "image": "assets/cars/bugatti_bolide.jpg",
     },
     {
         "name": "코닉세그 제스코",
@@ -80,6 +94,8 @@ SUPERCAR_POOL = [
         "speed": "480 km/h+",
         "weight": 4,
         "width": 380,
+        "emoji": "👑",
+        "image": "assets/cars/koenigsegg_jesko.jpg",
     },
 ]
 
@@ -335,29 +351,12 @@ with c2:
 
 st.divider()
 
-tab_titles = ["🐱 오늘의 낚시터", "📚 독서인증", "🛍️ 상점"]
+tab_titles = ["🐱 이번 주 할일", "📚 독서인증", "🛍️ 포인트 상점"]
 if SHOW_GARAGE:
     tab_titles.append("🏬 차고")
 tabs = st.tabs(tab_titles)
 
 with tabs[0]:
-    # 기존 tab1 내용 그대로
-    ...
-
-with tabs[1]:
-    # 기존 tab2 내용 그대로
-    ...
-
-with tabs[2]:
-    # 기존 tab3 내용 그대로
-    ...
-
-if SHOW_GARAGE and len(tabs) > 3:
-    with tabs[3]:
-        # 기존 tab4 내용 그대로
-        ...
-
-with tab1:
     wd = datetime.datetime.now(ZoneInfo("Asia/Seoul")).weekday()  # 월=0 ... 일=6
     today_idx = wd if wd < 5 else -1
     day_tabs = st.tabs(
@@ -388,7 +387,7 @@ with tab1:
                 )
                 st.success(msg)
 
-with tab2:
+with tabs[1]:
     st.write("책을 다 읽으면 체크해 주세요! 📖 +50P ")
     for i, b in enumerate(ss.books):
         label = f"📖 {b['name']}"
@@ -402,7 +401,7 @@ with tab2:
             args=(i,),
         )
 
-with tab3:
+with tabs[2]:
     st.write(f"🐟 지금 쓸 수 있는 포인트: **{total} P**")
 
     if "shop_msg" in ss:
@@ -426,132 +425,167 @@ with tab3:
             disabled=total < item["price"],
         )
 
-with tab4:
-    st.subheader("🎁 슈퍼카 미스터리 컨테이너")
-    st.write(f"🐟 보유 포인트: **{total} P** (1회 뽑기: **{GACHA_PRICE} P**)")
-
-    if "garage_msg" in ss:
-        kind, text = ss.pop("garage_msg")
-        if kind == "success":
-            st.success(text)
-        else:
-            st.error(text)
-
-    st.button(
-        f"🏎️ 슈퍼카 뽑기 ({GACHA_PRICE} P)",
-        key="pull_car_btn",
-        on_click=pull_supercar,
-        disabled=total < GACHA_PRICE,
-    )
-
-    last_car = ss.get("last_pulled_car")
-    if last_car:
-        badge = (
-            "👑 전설"
-            if last_car["grade"] == "전설"
-            else ("✨ 레어" if last_car["grade"] == "레어" else "🚗 일반")
-        )
-        st.info(
-            f"**방금 뽑은 차:** {badge} **{last_car['name']}** · ⚡ {last_car['speed']}"
-        )
-        if last_car["grade"] == "전설":
-            st.balloons()
-
     st.divider()
+    st.subheader("🧾 최근 교환 기록")
+    if not ss.purchases:
+        st.caption("아직 교환 기록이 없어요.")
+    else:
+        for p in ss.purchases:
+            st.markdown(f"- **{p['name']}** (-{p['price']}P) · *{p['date']}*")
 
-    # 차량별 보유 수 집계
-    owned_counts = {}
-    for entry in ss.get("garage", []):
-        cname = entry.get("name", "")
-        if cname:
-            owned_counts[cname] = owned_counts.get(cname, 0) + 1
+if SHOW_GARAGE and len(tabs) > 3:
+    with tabs[3]:
+        st.subheader("🎁 슈퍼카 미스터리 컨테이너")
+        st.write(f"🐟 보유 포인트: **{total} P** (1회 뽑기: **{GACHA_PRICE} P**)")
 
-    unique_collected = sum(
-        1 for car in SUPERCAR_POOL if owned_counts.get(car["name"], 0) > 0
-    )
-    total_cars = sum(owned_counts.values())
+        if "garage_msg" in ss:
+            kind, text = ss.pop("garage_msg")
+            if kind == "success":
+                st.success(text)
+            else:
+                st.error(text)
 
-    st.subheader(
-        f"🧩 슈퍼카 바둑판 도감 ({unique_collected}/{len(SUPERCAR_POOL)}종 · 총 {total_cars}대)"
-    )
-    st.progress(unique_collected / len(SUPERCAR_POOL))
+        st.button(
+            f"🏎️ 슈퍼카 뽑기 ({GACHA_PRICE} P)",
+            key="pull_car_btn",
+            on_click=pull_supercar,
+            disabled=total < GACHA_PRICE,
+        )
 
-    # 3열 바둑판 그리드 렌더링
-    cols_per_row = 3
-    for start in range(0, len(SUPERCAR_POOL), cols_per_row):
-        row_cars = SUPERCAR_POOL[start : start + cols_per_row]
-        cols = st.columns(cols_per_row)
-        for col, car in zip(cols, row_cars):
-            cnt = owned_counts.get(car["name"], 0)
-            is_new = bool(last_car and last_car["name"] == car["name"])
-            with col:
-                if cnt > 0:
-                    grade_icon = (
-                        "👑"
-                        if car["grade"] == "전설"
-                        else ("✨" if car["grade"] == "레어" else "🏎️")
-                    )
-                    border_color = (
-                        "#f1c40f"
-                        if car["grade"] == "전설"
-                        else ("#3498db" if car["grade"] == "레어" else "#e67e22")
-                    )
-                    bg_color = "#fff9db" if is_new else "#ffffff"
-                    new_tag = (
-                        "<span style='background:#e74c3c;color:#fff;padding:1px 6px;"
-                        "border-radius:8px;font-size:11px;margin-left:4px;'>NEW</span>"
-                        if is_new
-                        else ""
-                    )
-                    st.markdown(
-                        f"""
-                        <div style="
-                            border: 2px solid {border_color};
-                            background-color: {bg_color};
-                            border-radius: 14px;
-                            padding: 12px 10px;
-                            margin-bottom: 10px;
-                            text-align: center;
-                            box-shadow: 0 2px 6px rgba(0,0,0,0.06);
-                        ">
-                            <div style="font-size: 28px; line-height: 1.2;">{grade_icon}</div>
-                            <div style="font-weight: 700; font-size: 14px; margin-top: 4px;">
-                                {car['name']}{new_tag}
-                            </div>
-                            <div style="font-size: 12px; color: #666; margin-top: 2px;">
-                                {car['grade']} · ⚡ {car['speed']}
-                            </div>
+        last_car = ss.get("last_pulled_car")
+        if last_car:
+            badge = (
+                "👑 전설"
+                if last_car["grade"] == "전설"
+                else ("✨ 레어" if last_car["grade"] == "레어" else "🚗 일반")
+            )
+            st.info(
+                f"**방금 뽑은 차:** {badge} **{last_car['name']}** · ⚡ {last_car['speed']}"
+            )
+            if last_car.get("image") and os.path.exists(last_car["image"]):
+                st.image(
+                    last_car["image"],
+                    caption=f"{last_car['name']} ({last_car['grade']})",
+                    width=last_car.get("width", 280),
+                )
+            if last_car["grade"] == "전설":
+                st.balloons()
+
+        st.divider()
+
+        owned_counts = {}
+        for entry in ss.get("garage", []):
+            cname = entry.get("name", "")
+            if cname:
+                owned_counts[cname] = owned_counts.get(cname, 0) + 1
+
+        unique_collected = sum(
+            1 for car in SUPERCAR_POOL if owned_counts.get(car["name"], 0) > 0
+        )
+        total_cars = sum(owned_counts.values())
+
+        st.subheader(
+            f"🧩 슈퍼카 바둑판 도감 ({unique_collected}/{len(SUPERCAR_POOL)}종 · 총 {total_cars}대)"
+        )
+        st.progress(unique_collected / len(SUPERCAR_POOL))
+
+        cols_per_row = 3
+        for start in range(0, len(SUPERCAR_POOL), cols_per_row):
+            row_cars = SUPERCAR_POOL[start : start + cols_per_row]
+            cols = st.columns(cols_per_row)
+            for col, car in zip(cols, row_cars):
+                cnt = owned_counts.get(car["name"], 0)
+                is_new = bool(last_car and last_car["name"] == car["name"])
+                img_path = car.get("image", "")
+                has_img = bool(img_path and os.path.exists(img_path))
+
+                with col:
+                    if cnt > 0:
+                        border_color = (
+                            "#f1c40f"
+                            if car["grade"] == "전설"
+                            else ("#3498db" if car["grade"] == "레어" else "#e67e22")
+                        )
+                        bg_color = "#fff9db" if is_new else "#ffffff"
+                        new_tag = (
+                            "<span style='background:#e74c3c;color:#fff;padding:1px 6px;"
+                            "border-radius:8px;font-size:11px;margin-left:4px;'>NEW</span>"
+                            if is_new
+                            else ""
+                        )
+                        car_icon = car.get("emoji", "🏎️")
+
+                        if has_img:
+                            st.image(img_path, use_container_width=True)
+                        else:
+                            st.markdown(
+                                f"<div style='font-size:28px;text-align:center;'>{car_icon}</div>",
+                                unsafe_allow_html=True,
+                            )
+
+                        st.markdown(
+                            f"""
                             <div style="
-                                margin-top: 6px;
-                                font-size: 12px;
-                                font-weight: 700;
-                                color: #d35400;
-                            ">보유 {cnt}대</div>
-                        </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
-                else:
-                    st.markdown(
-                        f"""
-                        <div style="
-                            border: 2px dashed #d0d7de;
-                            background-color: #f6f8fa;
-                            border-radius: 14px;
-                            padding: 12px 10px;
-                            margin-bottom: 10px;
-                            text-align: center;
-                            color: #8c959f;
-                        ">
-                            <div style="font-size: 26px; line-height: 1.2;">🔒</div>
-                            <div style="font-weight: 600; font-size: 13px; margin-top: 4px;">
-                                {car['name']}
+                                border: 2px solid {border_color};
+                                background-color: {bg_color};
+                                border-radius: 12px;
+                                padding: 8px 6px;
+                                margin-top: 4px;
+                                margin-bottom: 10px;
+                                text-align: center;
+                            ">
+                                <div style="font-weight: 700; font-size: 13px;">
+                                    {car['name']}{new_tag}
+                                </div>
+                                <div style="font-size: 11px; color: #666; margin-top: 2px;">
+                                    {car['grade']} · ⚡ {car['speed']}
+                                </div>
+                                <div style="
+                                    margin-top: 4px;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    color: #d35400;
+                                ">보유 {cnt}대</div>
                             </div>
-                            <div style="font-size: 11px; margin-top: 2px;">
-                                {car['grade']} · 미보유
+                            """,
+                            unsafe_allow_html=True,
+                        )
+                    else:
+                        st.markdown(
+                            f"""
+                            <div style="
+                                border: 2px dashed #d0d7de;
+                                background-color: #f6f8fa;
+                                border-radius: 12px;
+                                padding: 16px 8px;
+                                margin-bottom: 10px;
+                                text-align: center;
+                                color: #8c959f;
+                                min-height: 145px;
+                                display: flex;
+                                flex-direction: column;
+                                justify-content: center;
+                            ">
+                                <div style="font-size: 24px;">🔒</div>
+                                <div style="font-weight: 600; font-size: 12px; margin-top: 4px;">
+                                    {car['name']}
+                                </div>
+                                <div style="font-size: 11px; margin-top: 2px;">
+                                    {car['grade']} · 미보유
+                                </div>
                             </div>
-                            <div style="font-size: 11px; margin-top: 6px;">빈 칸</div>
-                        </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
+                            """,
+                            unsafe_allow_html=True,
+                        )
+
+st.divider()
+
+if "show_reset_msg" in ss:
+    st.balloons()
+    st.success(f"🎉 정산 완료! 이번 주 +{ss.pop('show_reset_msg')}P가 누적에 더해졌어요.")
+
+col_r1, col_r2 = st.columns([1, 1])
+with col_r1:
+    st.button("🔄 시트 다시 불러오기", on_click=refresh)
+with col_r2:
+    st.button("🧹 이번 주 정산하고 초기화", on_click=weekly_settle)
