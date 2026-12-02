@@ -426,20 +426,114 @@ with tab4:
         disabled=total < GACHA_PRICE,
     )
 
-    if "last_pulled_car" in ss and ss.last_pulled_car:
-        car = ss.last_pulled_car
-        badge = "👑 전설" if car["grade"] == "전설" else ("✨ 레어" if car["grade"] == "레어" else "🚗 일반")
-        st.markdown(f"### {badge} — {car['name']}")
-        st.caption(f"최고속도: **{car['speed']}**")
-        if car["grade"] == "전설":
+    last_car = ss.get("last_pulled_car")
+    if last_car:
+        badge = (
+            "👑 전설"
+            if last_car["grade"] == "전설"
+            else ("✨ 레어" if last_car["grade"] == "레어" else "🚗 일반")
+        )
+        st.info(
+            f"**방금 뽑은 차:** {badge} **{last_car['name']}** · ⚡ {last_car['speed']}"
+        )
+        if last_car["grade"] == "전설":
             st.balloons()
 
     st.divider()
-    st.subheader(f"🏠 내 차고 ({len(ss.garage)}대 보유)")
-    if not ss.garage:
-        st.info("아직 차고에 차가 없어요. 컨테이너를 열어서 첫 슈퍼카를 뽑아보세요!")
-    else:
-        for idx, c in enumerate(reversed(ss.garage), start=1):
-            st.markdown(
-                f"**{idx}. {c['name']}** · `{c['grade']}` · ⚡ {c['speed']} · *({c['date']})*"
-            )
+
+    # 차량별 보유 수 집계
+    owned_counts = {}
+    for entry in ss.get("garage", []):
+        cname = entry.get("name", "")
+        if cname:
+            owned_counts[cname] = owned_counts.get(cname, 0) + 1
+
+    unique_collected = sum(
+        1 for car in SUPERCAR_POOL if owned_counts.get(car["name"], 0) > 0
+    )
+    total_cars = sum(owned_counts.values())
+
+    st.subheader(
+        f"🧩 슈퍼카 바둑판 도감 ({unique_collected}/{len(SUPERCAR_POOL)}종 · 총 {total_cars}대)"
+    )
+    st.progress(unique_collected / len(SUPERCAR_POOL))
+
+    # 3열 바둑판 그리드 렌더링
+    cols_per_row = 3
+    for start in range(0, len(SUPERCAR_POOL), cols_per_row):
+        row_cars = SUPERCAR_POOL[start : start + cols_per_row]
+        cols = st.columns(cols_per_row)
+        for col, car in zip(cols, row_cars):
+            cnt = owned_counts.get(car["name"], 0)
+            is_new = bool(last_car and last_car["name"] == car["name"])
+            with col:
+                if cnt > 0:
+                    grade_icon = (
+                        "👑"
+                        if car["grade"] == "전설"
+                        else ("✨" if car["grade"] == "레어" else "🏎️")
+                    )
+                    border_color = (
+                        "#f1c40f"
+                        if car["grade"] == "전설"
+                        else ("#3498db" if car["grade"] == "레어" else "#e67e22")
+                    )
+                    bg_color = "#fff9db" if is_new else "#ffffff"
+                    new_tag = (
+                        "<span style='background:#e74c3c;color:#fff;padding:1px 6px;"
+                        "border-radius:8px;font-size:11px;margin-left:4px;'>NEW</span>"
+                        if is_new
+                        else ""
+                    )
+                    st.markdown(
+                        f"""
+                        <div style="
+                            border: 2px solid {border_color};
+                            background-color: {bg_color};
+                            border-radius: 14px;
+                            padding: 12px 10px;
+                            margin-bottom: 10px;
+                            text-align: center;
+                            box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+                        ">
+                            <div style="font-size: 28px; line-height: 1.2;">{grade_icon}</div>
+                            <div style="font-weight: 700; font-size: 14px; margin-top: 4px;">
+                                {car['name']}{new_tag}
+                            </div>
+                            <div style="font-size: 12px; color: #666; margin-top: 2px;">
+                                {car['grade']} · ⚡ {car['speed']}
+                            </div>
+                            <div style="
+                                margin-top: 6px;
+                                font-size: 12px;
+                                font-weight: 700;
+                                color: #d35400;
+                            ">보유 {cnt}대</div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    st.markdown(
+                        f"""
+                        <div style="
+                            border: 2px dashed #d0d7de;
+                            background-color: #f6f8fa;
+                            border-radius: 14px;
+                            padding: 12px 10px;
+                            margin-bottom: 10px;
+                            text-align: center;
+                            color: #8c959f;
+                        ">
+                            <div style="font-size: 26px; line-height: 1.2;">🔒</div>
+                            <div style="font-weight: 600; font-size: 13px; margin-top: 4px;">
+                                {car['name']}
+                            </div>
+                            <div style="font-size: 11px; margin-top: 2px;">
+                                {car['grade']} · 미보유
+                            </div>
+                            <div style="font-size: 11px; margin-top: 6px;">빈 칸</div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
