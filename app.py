@@ -135,4 +135,188 @@ def count_tasks():
     )
 
 
-def
+def task_points():
+    return sum(
+        s["point"]
+        for s in ss.subjects
+        for k in range(1, 7)
+        if s["days"][k - 1] and ss.get(f"chk_{s['id']}_{k}", False)
+    )
+
+
+def count_new_books():
+    return sum(
+        1
+        for i in range(len(ss.books))
+        if ss[f"book_{i}"] and not ss[f"settled_{i}"]
+    )
+
+
+# ---------- 버튼/체크박스 동작 ----------
+def on_task_change(sid, k):
+    row = ss.daily_rows[sid]
+    col = chr(ord("B") + k)  # k=1 -> C
+    write_ranges([(f"'일일숙제1'!{col}{row}", [[ss[f"chk_{sid}_{k}"]]])])
+
+
+def on_book_change(i):
+    row = ss.books[i]["row"]
+    done = ss[f"book_{i}"]
+    today = datetime.datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d")
+    ss[f"bdate_{i}"] = today if done else ""
+    write_ranges(
+        [
+            (f"'독서인증'!B{row}", [[done]]),
+            (f"'독서인증'!C{row}", [[today if done else ""]]),
+        ]
+    )
+
+
+def weekly_settle():
+    add = task_points() + count_new_books() * BOOK_POINT
+    new_base = ss.base_points + add
+
+    items = [("'포인트요약'!C2", [[new_base]])]
+    for sid, row in ss.daily_rows.items():
+        items.append((f"'일일숙제1'!C{row}:H{row}", [[False] * 6]))
+        for k in range(1, 7):
+            ss[f"chk_{sid}_{k}"] = False
+    for i, b in enumerate(ss.books):
+        if ss[f"book_{i}"] and not ss[f"settled_{i}"]:
+            items.append((f"'독서인증'!D{b['row']}", [[True]]))
+            ss[f"settled_{i}"] = True
+
+    write_ranges(items)
+    ss.base_points = new_base
+    ss.show_reset_msg = add
+
+
+def buy_item(name, price):
+    sh = get_spreadsheet()
+    base_now = int(float(sh.worksheet("포인트요약").acell("C2").value))
+    weekly = task_points() + count_new_books() * BOOK_POINT
+    if base_now + weekly < price:
+        ss.shop_msg = ("error", "포인트가 부족해요 😿")
+        return
+
+    new_base = base_now - price
+    today = datetime.datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d")
+    sh.worksheet("포인트요약").update_acell("C2", new_base)
+    sh.worksheet("구매기록").append_row(
+        [today, name, price], value_input_option="USER_ENTERED"
+    )
+    ss.base_points = new_base
+    ss.purchases.insert(0, {"date": today, "name": name, "price": price})
+    ss.purchases = ss.purchases[:10]
+    ss.shop_msg = ("success", f"🎉 '{name}' 교환 완료! -{price}P")
+
+
+def refresh():
+    ss.pop("loaded", None)
+
+
+# ---------- 화면 ----------
+st.title("🐾 냐옹이와 함께하는 승리의 일정! 🐱")
+st.markdown(
+    "<p style='text-align: center; color: #7f8c8d;'>숙제를 완료하고 체크하면 고양이 생선 포인트가 쑥쑥! 🐟</p>",
+    unsafe_allow_html=True,
+)
+
+total = ss.base_points + task_points() + count_new_books() * BOOK_POINT
+c1, c2, c3 = st.columns([1, 2, 1])
+with c2:
+    st.metric(label="🐟 모은 생선 포인트", value=f"{total} P")
+    st.caption(f"지난주까지 {ss.base_points}P + 이번 주 {total - ss.base_points}P")
+
+st.divider()
+
+tabs = st.tabs(["🐱 이번 주 할일", "📚 독서인증", "🛍️ 포인트 상점"])
+
+with tabs[0]:
+    wd = datetime.datetime.now(ZoneInfo("Asia/Seoul")).weekday()  # 월=0 ... 일=6
+    today_idx = wd if wd < 5 else -1
+    day_tabs = st.tabs(
+        [f"{d} ⭐" if i == today_idx else d for i, d in enumerate(DAYS)]
+    )
+    for k, dtab in enumerate(day_tabs, start=1):
+        with dtab:
+            is_week = DAYS[k - 1] == "주간"
+            label = DAYS[k - 1] if is_week else f"{DAYS[k - 1]}요일"
+            todays = [s for s in ss.subjects if s["days"][k - 1]]
+            done = sum(1 for s in todays if ss.get(f"chk_{s['id']}_{k}", False))
+            if not todays:
+                st.info("여기엔 숙제가 없어요 😺")
+                continue
+            st.progress(done / len(todays), text=f"{label} {done}/{len(todays)} 완료")
+            for s in todays:
+                st.checkbox(
+                    f"🐾 {s['name']}  (+{s['point']}P)",
+                    key=f"chk_{s['id']}_{k}",
+                    on_change=on_task_change,
+                    args=(s["id"], k),
+                )
+            if done == len(todays):
+                msg = (
+                    "🎉 이번 주 숙제 끝! 냥이가 칭찬해요 🐱"
+                    if is_week
+                    else "🎉 오늘 일과 끝! 냥이가 칭찬해요 🐱"
+                )
+                st.success(msg)
+
+with tabs[1]:
+    st.write("책을 다 읽으면 체크해 주세요! 📖 +50P ")
+    for i, b in enumerate(ss.books):
+        label = f"📖 {b['name']}"
+        if ss[f"bdate_{i}"]:
+            label += f"  ({ss[f'bdate_{i}']})"
+        st.checkbox(
+            label,
+            key=f"book_{i}",
+            disabled=ss[f"settled_{i}"],
+            on_change=on_book_change,
+            args=(i,),
+        )
+
+with tabs[2]:
+    st.write(f"🐟 지금 쓸 수 있는 포인트: **{total} P**")
+
+    if "shop_msg" in ss:
+        kind, text = ss.pop("shop_msg")
+        if kind == "success":
+            st.success(text)
+        else:
+            st.error(text)
+
+    if not ss.shop_items:
+        st.info("상점 탭에 상품이 아직 없어요. 구글 시트의 '상점' 탭에 추가해 주세요!")
+
+    for idx, item in enumerate(ss.shop_items):
+        left, right = st.columns([3, 1])
+        left.markdown(f"**{item['name']}**  \n🐟 {item['price']} P")
+        right.button(
+            "교환",
+            key=f"buy_{idx}",
+            on_click=buy_item,
+            args=(item["name"], item["price"]),
+            disabled=total < item["price"],
+        )
+
+    st.divider()
+    st.subheader("🧾 최근 교환 기록")
+    if not ss.purchases:
+        st.caption("아직 교환 기록이 없어요.")
+    else:
+        for p in ss.purchases:
+            st.markdown(f"- **{p['name']}** (-{p['price']}P) · *{p['date']}*")
+
+st.divider()
+
+if "show_reset_msg" in ss:
+    st.balloons()
+    st.success(f"🎉 정산 완료! 이번 주 +{ss.pop('show_reset_msg')}P가 누적에 더해졌어요.")
+
+col_r1, col_r2 = st.columns([1, 1])
+with col_r1:
+    st.button("🔄 시트 다시 불러오기", on_click=refresh)
+with col_r2:
+    st.button("🧹 이번 주 정산하고 초기화", on_click=weekly_settle)
