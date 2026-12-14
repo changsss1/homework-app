@@ -1,4 +1,6 @@
 import datetime
+import hashlib
+import hmac
 from zoneinfo import ZoneInfo
 
 import gspread
@@ -17,6 +19,9 @@ st.markdown(
         border-radius: 20px; font-weight: bold; border: none;
     }
     .stButton>button:hover { background-color: #d35400; color: white; }
+    footer { visibility: hidden; }
+    #MainMenu { visibility: hidden; }
+    [data-testid="stToolbar"] { visibility: hidden; }
     </style>
 """,
     unsafe_allow_html=True,
@@ -32,13 +37,25 @@ ss = st.session_state
 USERS = st.secrets["users"]
 
 
+def make_token(uid):
+    key = st.secrets["gcp_service_account"]["private_key"].encode()
+    msg = f"{uid}:{USERS[uid]['password']}".encode()
+    return hmac.new(key, msg, hashlib.sha256).hexdigest()[:32]
+
+
+def set_user(uid):
+    ss.user_id = uid
+    ss.user_name = USERS[uid]["name"]
+    ss.sheet_id = USERS[uid]["sheet_id"]
+
+
 def do_login():
     uid = ss.get("login_uid")
     pw = ss.get("login_pw", "")
     if uid in USERS and pw == str(USERS[uid]["password"]):
-        ss.user_id = uid
-        ss.user_name = USERS[uid]["name"]
-        ss.sheet_id = USERS[uid]["sheet_id"]
+        set_user(uid)
+        st.query_params["u"] = uid
+        st.query_params["k"] = make_token(uid)
     else:
         ss.login_error = True
 
@@ -46,7 +63,15 @@ def do_login():
 def do_logout():
     for k in list(ss.keys()):
         del ss[k]
+    st.query_params.clear()
 
+
+# 주소에 로그인 정보가 있으면 자동 로그인
+if "user_id" not in ss:
+    _u = st.query_params.get("u")
+    _k = st.query_params.get("k")
+    if _u in USERS and _k and hmac.compare_digest(str(_k), make_token(_u)):
+        set_user(_u)
 
 if "user_id" not in ss:
     st.title("🐾 알찬 하루! 🐱")
