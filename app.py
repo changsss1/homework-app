@@ -32,8 +32,10 @@ ss = st.session_state
 USERS = st.secrets["users"]
 
 
-def do_login(uid, pw):
-    if pw == str(USERS[uid]["password"]):
+def do_login():
+    uid = ss.get("login_uid")
+    pw = ss.get("login_pw", "")
+    if uid in USERS and pw == str(USERS[uid]["password"]):
         ss.user_id = uid
         ss.user_name = USERS[uid]["name"]
         ss.sheet_id = USERS[uid]["sheet_id"]
@@ -49,11 +51,14 @@ def do_logout():
 if "user_id" not in ss:
     st.title("🐾 알찬 하루! 🐱")
     with st.form("login_form"):
-        uid = st.selectbox(
-            "누구예요?", list(USERS.keys()), format_func=lambda x: USERS[x]["name"]
+        st.selectbox(
+            "누구예요?",
+            list(USERS.keys()),
+            format_func=lambda x: USERS[x]["name"],
+            key="login_uid",
         )
-        pw = st.text_input("비밀번호", type="password")
-        st.form_submit_button("로그인", on_click=do_login, args=(uid, pw))
+        st.text_input("비밀번호", type="password", key="login_pw")
+        st.form_submit_button("로그인", on_click=do_login)
     if ss.pop("login_error", False):
         st.error("비밀번호가 틀렸어요 😿")
     st.stop()
@@ -126,12 +131,12 @@ def load_all():
         ss[f"bdate_{i}"] = str(r.get("완료날짜", "") or "")
         ss[f"settled_{i}"] = to_bool(r.get("정산"))
 
-    ss.base_points = int(float(summary[0]["지난주까지누적"]))
+    ss.base_points = to_int(summary[0]["지난주까지누적"], 0)
 
     # 상점 상품 불러오기
     shop_rows = sh.worksheet("상점").get_all_records()
     ss.shop_items = [
-        {"name": str(r["상품명"]).strip(), "price": int(float(r["가격"]))}
+        {"name": str(r["상품명"]).strip(), "price": to_int(r["가격"], 0)}
         for r in shop_rows
         if str(r.get("상품명", "")).strip() and to_bool(r.get("사용여부", True))
     ]
@@ -224,7 +229,7 @@ def weekly_settle():
 
 def buy_item(name, price):
     sh = get_spreadsheet(ss.sheet_id)
-    base_now = int(float(sh.worksheet("포인트요약").acell("C2").value))
+    base_now = to_int(sh.worksheet("포인트요약").acell("C2").value, 0)
     weekly = task_points() + count_new_books() * BOOK_POINT
     if base_now + weekly < price:
         ss.shop_msg = ("error", "포인트가 부족해요 😿")
