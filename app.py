@@ -5,7 +5,7 @@ import gspread
 import streamlit as st
 from google.oauth2.service_account import Credentials
 
-st.set_page_config(page_title="승리의알찬하루!", page_icon="🐱", layout="centered")
+st.set_page_config(page_title="알찬하루!", page_icon="🐱", layout="centered")
 
 st.markdown(
     """
@@ -28,6 +28,37 @@ DAYS = ["월", "화", "수", "목", "금", "주간"]
 SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
 ss = st.session_state
 
+# ---------- 로그인 ----------
+USERS = st.secrets["users"]
+
+
+def do_login(uid, pw):
+    if pw == str(USERS[uid]["password"]):
+        ss.user_id = uid
+        ss.user_name = USERS[uid]["name"]
+        ss.sheet_id = USERS[uid]["sheet_id"]
+    else:
+        ss.login_error = True
+
+
+def do_logout():
+    for k in list(ss.keys()):
+        del ss[k]
+
+
+if "user_id" not in ss:
+    st.title("🐾 알찬 하루! 🐱")
+    with st.form("login_form"):
+        uid = st.selectbox(
+            "누구예요?", list(USERS.keys()), format_func=lambda x: USERS[x]["name"]
+        )
+        pw = st.text_input("비밀번호", type="password")
+        st.form_submit_button("로그인", on_click=do_login, args=(uid, pw))
+    if ss.pop("login_error", False):
+        st.error("비밀번호가 틀렸어요 😿")
+    st.stop()
+
+
 
 # ---------- 구글 시트 연결 ----------
 def to_bool(v):
@@ -42,11 +73,11 @@ def to_int(v, default):
 
 
 @st.cache_resource
-def get_spreadsheet():
+def get_spreadsheet(sheet_id):
     creds = Credentials.from_service_account_info(
         dict(st.secrets["gcp_service_account"]), scopes=SCOPES
     )
-    return gspread.authorize(creds).open_by_key(st.secrets["sheet_id"])
+    return gspread.authorize(creds).open_by_key(sheet_id)
 
 
 def write_ranges(items):
@@ -55,11 +86,11 @@ def write_ranges(items):
         "valueInputOption": "USER_ENTERED",
         "data": [{"range": r, "values": v} for r, v in items],
     }
-    get_spreadsheet().values_batch_update(body=body)
+    get_spreadsheet(ss.sheet_id).values_batch_update(body=body)
 
 
 def load_all():
-    sh = get_spreadsheet()
+    sh = get_spreadsheet(ss.sheet_id)
     subjects = [
         r for r in sh.worksheet("과목설정").get_all_records() if to_bool(r["사용여부"])
     ]
@@ -192,7 +223,7 @@ def weekly_settle():
 
 
 def buy_item(name, price):
-    sh = get_spreadsheet()
+    sh = get_spreadsheet(ss.sheet_id)
     base_now = int(float(sh.worksheet("포인트요약").acell("C2").value))
     weekly = task_points() + count_new_books() * BOOK_POINT
     if base_now + weekly < price:
@@ -216,7 +247,7 @@ def refresh():
 
 
 # ---------- 화면 ----------
-st.title("🐾 냐옹이와 함께하는 승리의 일정! 🐱")
+st.title(f"🐾 냐옹이와 함께하는 {ss.user_name}의 일정! 🐱")
 st.markdown(
     "<p style='text-align: center; color: #7f8c8d;'>숙제를 완료하고 체크하면 고양이 생선 포인트가 쑥쑥! 🐟</p>",
     unsafe_allow_html=True,
@@ -315,8 +346,10 @@ if "show_reset_msg" in ss:
     st.balloons()
     st.success(f"🎉 정산 완료! 이번 주 +{ss.pop('show_reset_msg')}P가 누적에 더해졌어요.")
 
-col_r1, col_r2 = st.columns([1, 1])
+col_r1, col_r2, col_r3 = st.columns(3)
 with col_r1:
     st.button("🔄 시트 다시 불러오기", on_click=refresh)
 with col_r2:
     st.button("🧹 이번 주 정산하고 초기화", on_click=weekly_settle)
+with col_r3:
+    st.button("🚪 로그아웃", on_click=do_logout)
