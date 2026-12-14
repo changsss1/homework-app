@@ -1,6 +1,4 @@
 import datetime
-import hashlib
-import hmac
 from zoneinfo import ZoneInfo
 
 import gspread
@@ -37,27 +35,15 @@ ss = st.session_state
 USERS = st.secrets["users"]
 
 
-def make_token(uid):
-    key = st.secrets["gcp_service_account"]["private_key"].encode()
-    msg = f"{uid}:{USERS[uid]['password']}".encode()
-    return hmac.new(key, msg, hashlib.sha256).hexdigest()[:32]
-
-
 def set_user(uid):
     ss.user_id = uid
     ss.user_name = USERS[uid]["name"]
     ss.sheet_id = USERS[uid]["sheet_id"]
 
 
-def do_login():
-    uid = ss.get("login_uid")
-    pw = ss.get("login_pw", "")
-    if uid in USERS and pw == str(USERS[uid]["password"]):
-        set_user(uid)
-        st.query_params["u"] = uid
-        st.query_params["k"] = make_token(uid)
-    else:
-        ss.login_error = True
+def do_login(uid):
+    set_user(uid)
+    st.query_params["u"] = uid
 
 
 def do_logout():
@@ -66,26 +52,26 @@ def do_logout():
     st.query_params.clear()
 
 
-# 주소에 로그인 정보가 있으면 자동 로그인
+# 주소에 ?u=아이이름 이 있으면 바로 입장
 if "user_id" not in ss:
     _u = st.query_params.get("u")
-    _k = st.query_params.get("k")
-    if _u in USERS and _k and hmac.compare_digest(str(_k), make_token(_u)):
+    if _u in USERS:
         set_user(_u)
 
 if "user_id" not in ss:
     st.title("🐾 알찬 하루! 🐱")
-    with st.form("login_form"):
-        st.selectbox(
-            "누구예요?",
-            list(USERS.keys()),
-            format_func=lambda x: USERS[x]["name"],
-            key="login_uid",
+    st.markdown(
+        "<p style='text-align: center; color: #7f8c8d;'>누구예요? 이름을 눌러 주세요 😺</p>",
+        unsafe_allow_html=True,
+    )
+    for uid in USERS.keys():
+        st.button(
+            f"🐱 {USERS[uid]['name']}",
+            key=f"login_{uid}",
+            on_click=do_login,
+            args=(uid,),
+            use_container_width=True,
         )
-        st.text_input("비밀번호", type="password", key="login_pw")
-        st.form_submit_button("로그인", on_click=do_login)
-    if ss.pop("login_error", False):
-        st.error("비밀번호가 틀렸어요 😿")
     st.stop()
 
 
