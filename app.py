@@ -5,7 +5,7 @@ import gspread
 import streamlit as st
 from google.oauth2.service_account import Credentials
 
-st.set_page_config(page_title="알찬하루!", page_icon="🐱", layout="centered")
+st.set_page_config(page_title="상명초 화이팅!", page_icon="🐱", layout="centered")
 
 st.markdown(
     """
@@ -59,7 +59,7 @@ if "user_id" not in ss:
         set_user(_u)
 
 if "user_id" not in ss:
-    st.title("🐾 알찬 하루! 🐱")
+    st.title("🐾 상명초 화이팅! 🐱")
     st.markdown(
         "<p style='text-align: center; color: #7f8c8d;'>누구예요? 이름을 눌러 주세요 😺</p>",
         unsafe_allow_html=True,
